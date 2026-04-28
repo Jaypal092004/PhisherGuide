@@ -1,0 +1,8 @@
+{
+  "message_id": "sim-test-001",
+  "sender": "sim@test.com",
+  "subject": "Simulation Test",
+  "body": "This is a simulated phishing email.",
+  "recipient": "user@test.com",
+  "urls": ["http://malicious.com"]
+}

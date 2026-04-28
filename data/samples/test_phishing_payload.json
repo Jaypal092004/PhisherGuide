@@ -1,0 +1,8 @@
+{
+  "message_id": "test-phish-001",
+  "sender": "security@paypal-update-account.com",
+  "recipient": "employee@company.com",
+  "subject": "URGENT: Your account has been suspended",
+  "body": "Dear customer, your account has been temporarily suspended due to unauthorized activity. Please verify your identity immediately to restore access. Go to http://paypal-update-account.com/login",
+  "urls": ["http://paypal-update-account.com/login"]
+}

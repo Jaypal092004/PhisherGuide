@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhisherGuide | SOC Dashboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Use absolute paths relative to root for robustness -->
+    <link rel="stylesheet" href="/dashboard/styles.css">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="scan-overlay" id="scan-overlay">
+        <div class="scan-line"></div>
+    </div>
+
+    <div class="dashboard-container">
+        <aside>
+            <div class="logo">
+                <i class="ph-fill ph-shield-chevron"></i>
+                PhisherGuide
+            </div>
+            <nav>
+                <a href="#" class="nav-item active" data-view="dashboard">
+                    <i class="ph-bold ph-squares-four"></i>
+                    Dashboard
+                </a>
+                <a href="#" class="nav-item" data-view="alerts">
+                    <i class="ph-bold ph-warning-diamond"></i>
+                    Active Alerts
+                </a>
+                <a href="#" class="nav-item" data-view="threathunt">
+                    <i class="ph-bold ph-detective"></i>
+                    Threat Hunt
+                </a>
+                <a href="#" class="nav-item" data-view="network">
+                    <i class="ph-bold ph-graph"></i>
+                    Network Graph
+                </a>
+                <a href="#" class="nav-item" data-view="settings">
+                    <i class="ph-bold ph-gear-six"></i>
+                    Settings
+                </a>
+            </nav>
+        </aside>
+
+        <main>
+            <header id="main-header">
+                <div>
+                    <h1 id="view-title">SOC Command Center</h1>
+                    <p id="view-subtitle" style="color: var(--text-secondary); margin-top: 4px;">Monitoring enterprise communication streams</p>
+                </div>
+                <div style="display: flex; gap: 1rem; align-items: center;">
+                    <button id="simulate-btn" class="btn-premium">
+                        <i class="ph-bold ph-lightning"></i>
+                        SIMULATE THREAT
+                    </button>
+                    <div class="status-badge">
+                        <div class="status-dot"></div>
+                        <span id="connection-status">Engine Online</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- View: Dashboard -->
+            <div id="view-dashboard" class="view">
+                <section class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-label">Messages Scanned</div>
+                    <div class="stat-value" id="total-analyzed">0</div>
+                </div>
+                <div class="stat-card" style="border-bottom: 2px solid var(--danger);">
+                    <div class="stat-label">Phishing Blocked</div>
+                    <div class="stat-value" id="phishing-blocked" style="color: var(--danger);">0</div>
+                </div>
+                <div class="stat-card" style="border-bottom: 2px solid var(--warning);">
+                    <div class="stat-label">Suspicious Items</div>
+                    <div class="stat-value" id="suspicious-flagged" style="color: var(--warning);">0</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Mean Threat Level</div>
+                    <div class="stat-value" id="avg-threat-score">0.0</div>
+                </div>
+            </section>
+
+            <div class="dashboard-grid">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Threat Propagation Trend</h2>
+                        <i class="ph-bold ph-info" style="color: var(--text-secondary); cursor: pointer;"></i>
+                    </div>
+                    <div style="flex-grow: 1; min-height: 250px;">
+                        <canvas id="threatChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Model Contribution</h2>
+                        <i class="ph-bold ph-chart-pie-slice" style="color: var(--text-secondary);"></i>
+                    </div>
+                    <div style="flex-grow: 1; min-height: 250px; display: flex; align-items: center; justify-content: center;">
+                        <canvas id="contributionChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Live Analysis Feed</h2>
+                        <div class="status-badge" style="padding: 0.3rem 0.6rem; font-size: 0.7rem; background: rgba(0, 242, 255, 0.1); color: var(--accent-primary); border-color: rgba(0, 242, 255, 0.2); animation: pulse 2s infinite;">
+                            STREAMING
+                        </div>
+                    </div>
+                    <div class="alert-feed" id="alert-feed">
+                        <!-- Alert items will be injected here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- View: Active Alerts -->
+            <div id="view-alerts" class="view hidden">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Pending Investigations</h2>
+                    </div>
+                    <div class="alert-feed" id="alerts-full-list">
+                        <p style="padding: 2rem; text-align: center; color: var(--text-secondary);">No pending investigations found.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View: Threat Hunt -->
+            <div id="view-threathunt" class="view hidden">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Advanced Search & Query</h2>
+                    </div>
+                    <div style="padding: 2rem;">
+                        <div style="display: flex; gap: 1rem; margin-bottom: 2rem;">
+                            <input type="text" placeholder="Search by sender, domain, or keyword..." style="flex-grow: 1; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; color: white;">
+                            <button class="status-badge" style="background: var(--accent-primary); color: black; border: none; cursor: pointer;">SEARCH</button>
+                        </div>
+                        <p style="color: var(--text-secondary);">Perform deeper analysis across historical data streams.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View: Network Graph -->
+            <div id="view-network" class="view hidden">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Infection Vector Visualization</h2>
+                    </div>
+                    <div style="height: 500px; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, rgba(0,242,255,0.05) 0%, transparent 70%);">
+                        <div style="text-align: center;">
+                            <i class="ph-bold ph-graph" style="font-size: 4rem; color: var(--accent-primary); opacity: 0.5;"></i>
+                            <p style="margin-top: 1rem; color: var(--text-secondary);">Constructing network relationship graph...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View: Settings -->
+            <div id="view-settings" class="view hidden">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">System Configuration</h2>
+                    </div>
+                    <div style="padding: 2rem;">
+                        <div style="margin-bottom: 1.5rem;">
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Detection Sensitivity</label>
+                            <input type="range" style="width: 100%;">
+                        </div>
+                        <div style="margin-bottom: 1.5rem; display: flex; align-items: center; justify-content: space-between;">
+                            <span>Enable Automatic Quarantine</span>
+                            <div style="width: 40px; height: 20px; background: var(--accent-primary); border-radius: 10px;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+    
+    <!-- Detail Side Panel -->
+    <div id="side-panel" class="side-panel">
+        <div class="side-panel-header">
+            <h3>Alert Details</h3>
+            <button id="close-panel" class="close-btn"><i class="ph-bold ph-x"></i></button>
+        </div>
+        <div class="side-panel-content" id="panel-content">
+            <!-- Details will be injected here -->
+            <div style="text-align: center; padding: 2rem; color: var(--text-secondary);">
+                Select an alert to view details
+            </div>
+        </div>
+    </div>
+
+    <script src="/dashboard/app.js"></script>
+</body>
+</html>

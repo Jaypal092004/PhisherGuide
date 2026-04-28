@@ -1,0 +1,8 @@
+{
+  "message_id": "test-clean-002",
+  "sender": "marketing@newsletter.com",
+  "recipient": "employee@company.com",
+  "subject": "Weekly Tech Newsletter",
+  "body": "Here are the top 5 tech stories of the week. Read more at https://newsletter.com/stories",
+  "urls": ["https://newsletter.com/stories"]
+}

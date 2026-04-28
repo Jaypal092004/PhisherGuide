@@ -1,0 +1,26 @@
+[tool.poetry]
+name = "phishing-detection"
+version = "0.1.0"
+description = "Phishing Detection System"
+authors = ["Your Name <you@example.com>"]
+
+[tool.poetry.dependencies]
+python = "^3.11"
+fastapi = "*"
+uvicorn = "*"
+pydantic-settings = "*"
+sqlalchemy = "*"
+asyncpg = "*"
+redis = "*"
+confluent-kafka = "*"
+xgboost = "*"
+# torch = "*"
+# torch_geometric = "*"
+# transformers = "*"
+shap = "*"
+mlflow = "*"
+aiosqlite = "^0.22.1"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

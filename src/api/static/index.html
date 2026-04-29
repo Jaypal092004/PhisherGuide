@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v2.0-search-added -->
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -8,9 +9,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Use absolute paths relative to root for robustness -->
-    <link rel="stylesheet" href="/dashboard/styles.css">
+    <link rel="stylesheet" href="/dashboard/styles.css?v=4">
     <script src="https://unpkg.com/@phosphor-icons/web"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
 </head>
 <body>
     <div class="scan-overlay" id="scan-overlay">
@@ -35,6 +37,10 @@
                 <a href="#" class="nav-item" data-view="threathunt">
                     <i class="ph-bold ph-detective"></i>
                     Threat Hunt
+                </a>
+                <a href="#" class="nav-item" data-view="manualscan">
+                    <i class="ph-bold ph-magnifying-glass-plus"></i>
+                    Manual Scan
                 </a>
                 <a href="#" class="nav-item" data-view="network">
                     <i class="ph-bold ph-graph"></i>
@@ -67,6 +73,15 @@
 
             <!-- View: Dashboard -->
             <div id="view-dashboard" class="view">
+                <!-- Quick Scan Bar -->
+                <div class="card" style="margin-bottom: 1.5rem; display: flex; flex-direction: row; gap: 1rem; align-items: center; padding: 1.5rem;">
+                    <i class="ph-bold ph-shield-plus" style="font-size: 1.5rem; color: var(--accent-primary);"></i>
+                    <input type="text" id="quick-scan-input" placeholder="Quick Scan: Paste URL or suspicious sender address..." style="flex-grow: 1; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; color: white;">
+                    <button id="quick-scan-btn" class="status-badge" style="background: var(--accent-primary); color: black; border: none; cursor: pointer; padding: 0.8rem 1.5rem; font-weight: 700;">
+                        SCAN
+                    </button>
+                </div>
+
                 <section class="stats-grid">
                 <div class="stat-card">
                     <div class="stat-label">Messages Scanned</div>
@@ -139,25 +154,121 @@
                         <h2 class="card-title">Advanced Search & Query</h2>
                     </div>
                     <div style="padding: 2rem;">
-                        <div style="display: flex; gap: 1rem; margin-bottom: 2rem;">
-                            <input type="text" placeholder="Search by sender, domain, or keyword..." style="flex-grow: 1; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; color: white;">
-                            <button class="status-badge" style="background: var(--accent-primary); color: black; border: none; cursor: pointer;">SEARCH</button>
+                        <div style="display: flex; gap: 1rem; margin-bottom: 2rem; align-items: center;">
+                            <input type="text" id="hunt-query" placeholder="Search by sender, domain, or keyword..." style="flex-grow: 1; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; color: white;">
+                            
+                            <div style="display: flex; gap: 1rem; align-items: center; background: var(--bg-secondary); padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
+                                <span style="font-size: 0.8rem; color: var(--text-secondary); margin-right: 0.5rem;">STATUS:</span>
+                                <label class="check-option">
+                                    <input type="checkbox" class="verdict-check" value="phishing" checked>
+                                    <span>Fraud</span>
+                                </label>
+                                <label class="check-option">
+                                    <input type="checkbox" class="verdict-check" value="suspicious" checked>
+                                    <span>Suspicious</span>
+                                </label>
+                                <label class="check-option">
+                                    <input type="checkbox" class="verdict-check" value="clean">
+                                    <span>Clean</span>
+                                </label>
+                            </div>
+
+                            <button id="hunt-btn" class="status-badge" style="background: var(--accent-primary); color: black; border: none; cursor: pointer; padding: 0.8rem 1.5rem; font-weight: 700;">SEARCH</button>
                         </div>
-                        <p style="color: var(--text-secondary);">Perform deeper analysis across historical data streams.</p>
+                        <div id="hunt-results" class="alert-feed">
+                            <p style="color: var(--text-secondary); text-align: center; padding: 2rem;">Perform deeper analysis across historical data streams.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- View: Manual Scan -->
+            <div id="view-manualscan" class="view hidden">
+                <div class="card">
+                    <div class="card-header">
+                        <h2 class="card-title">Manual Threat Analysis</h2>
+                    </div>
+                    <div style="padding: 2rem;">
+                        <p style="color: var(--text-secondary); margin-bottom: 1rem;">Paste email metadata or payload details below to run it through the phishing detection engine.</p>
+                        
+                        <!-- Input Mode Toggle -->
+                        <div style="display: flex; gap: 1rem; margin-bottom: 2rem; border-bottom: 1px solid var(--border-color); padding-bottom: 1rem;">
+                            <button id="mode-form-btn" class="toggle-item active" style="padding: 0.5rem 1rem; cursor: pointer; background: transparent; border: none; font-weight: 600; color: var(--accent-primary);">
+                                <i class="ph-bold ph-list" style="margin-right: 0.5rem;"></i> Form Input
+                            </button>
+                            <button id="mode-json-btn" class="toggle-item" style="padding: 0.5rem 1rem; cursor: pointer; background: transparent; border: none; font-weight: 600; color: var(--text-secondary);">
+                                <i class="ph-bold ph-code" style="margin-right: 0.5rem;"></i> Raw JSON / Upload
+                            </button>
+                        </div>
+
+                        <!-- Form Input Mode -->
+                        <div id="manual-scan-form">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+                                <div>
+                                    <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Sender Address</label>
+                                    <input type="text" id="scan-sender" placeholder="e.g., admin@paypal-verify.com" style="width: 100%; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; color: white;">
+                                </div>
+                                <div>
+                                    <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Recipient Address</label>
+                                    <input type="text" id="scan-recipient" placeholder="e.g., user@enterprise.com" style="width: 100%; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; color: white;">
+                                </div>
+                            </div>
+
+                            <div style="margin-bottom: 1.5rem;">
+                                <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Subject Line</label>
+                                <input type="text" id="scan-subject" placeholder="e.g., Urgent: Account Suspended" style="width: 100%; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; color: white;">
+                            </div>
+
+                            <div style="margin-bottom: 1.5rem;">
+                                <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Email Body</label>
+                                <textarea id="scan-body" rows="4" placeholder="Paste the email content here..." style="width: 100%; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; color: white; resize: vertical;"></textarea>
+                            </div>
+
+                            <div style="margin-bottom: 2rem;">
+                                <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Extracted URLs (comma separated)</label>
+                                <input type="text" id="scan-urls" placeholder="e.g., http://malicious-link.com/login" style="width: 100%; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; color: white;">
+                            </div>
+                        </div>
+
+                        <!-- JSON / Upload Mode -->
+                        <div id="manual-scan-json" style="display: none; margin-bottom: 2rem;">
+                            <div id="file-dropzone" style="border: 2px dashed var(--border-color); border-radius: 12px; padding: 2rem; text-align: center; margin-bottom: 1.5rem; background: rgba(255,255,255,0.02); cursor: pointer; transition: all 0.3s ease;">
+                                <i class="ph-bold ph-upload-simple" style="font-size: 2rem; color: var(--accent-primary); margin-bottom: 1rem; display: inline-block;"></i>
+                                <div style="font-weight: 600; color: white; margin-bottom: 0.5rem;">Drag & Drop a JSON payload file here</div>
+                                <div style="color: var(--text-secondary); font-size: 0.85rem;">or click to browse files</div>
+                                <input type="file" id="file-upload-input" accept=".json,.txt" style="display: none;">
+                            </div>
+                            
+                            <label style="display: block; margin-bottom: 0.5rem; color: var(--text-secondary);">Raw JSON Payload</label>
+                            <textarea id="scan-raw-json" rows="10" placeholder='{\n  "sender": "admin@paypal.com",\n  "subject": "Verify Account",\n  ...\n}' style="font-family: monospace; width: 100%; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 8px; padding: 0.8rem; color: #a5d6ff; resize: vertical;"></textarea>
+                        </div>
+
+                        <div style="display: flex; gap: 1rem;">
+                            <button id="manual-scan-btn" class="status-badge" style="background: var(--accent-primary); color: black; border: none; cursor: pointer; padding: 0.8rem 2rem; font-weight: 700;">
+                                <i class="ph-bold ph-magnifying-glass" style="margin-right: 0.5rem;"></i>ANALYZE PAYLOAD
+                            </button>
+                            <button id="manual-scan-clear" class="status-badge" style="background: transparent; border: 1px solid var(--border-color); color: var(--text-secondary); cursor: pointer; padding: 0.8rem 2rem; font-weight: 600;">
+                                CLEAR
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
 
             <!-- View: Network Graph -->
             <div id="view-network" class="view hidden">
-                <div class="card">
+                <div class="card" style="flex-grow: 1; height: calc(100vh - 150px); display: flex; flex-direction: column;">
                     <div class="card-header">
                         <h2 class="card-title">Infection Vector Visualization</h2>
+                        <button id="refresh-network-btn" class="status-badge" style="background: rgba(255,255,255,0.1); border: none; cursor: pointer; color: var(--text-primary);">
+                            <i class="ph-bold ph-arrows-clockwise"></i> Refresh Graph
+                        </button>
                     </div>
-                    <div style="height: 500px; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, rgba(0,242,255,0.05) 0%, transparent 70%);">
-                        <div style="text-align: center;">
-                            <i class="ph-bold ph-graph" style="font-size: 4rem; color: var(--accent-primary); opacity: 0.5;"></i>
-                            <p style="margin-top: 1rem; color: var(--text-secondary);">Constructing network relationship graph...</p>
+                    <div id="network-container" style="flex-grow: 1; width: 100%; border-radius: 12px; background: rgba(0,0,0,0.2); overflow: hidden; position: relative;">
+                        <!-- Graph will be injected here -->
+                        <div id="network-loading" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: none; flex-direction: column; align-items: center; z-index: 10;">
+                            <i class="ph-bold ph-spinner-gap" style="font-size: 3rem; color: var(--accent-primary); animation: spin 1s linear infinite;"></i>
+                            <p style="margin-top: 1rem; color: var(--text-secondary);">Analyzing connections...</p>
                         </div>
                     </div>
                 </div>
@@ -198,6 +309,6 @@
         </div>
     </div>
 
-    <script src="/dashboard/app.js"></script>
+    <script src="/dashboard/app.js?v=4"></script>
 </body>
 </html>

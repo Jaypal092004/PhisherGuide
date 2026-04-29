@@ -79,14 +79,27 @@ async def get_alerts(db: AsyncSession = Depends(get_db)):
     return logs
 
 @app.get("/api/search")
-async def search_alerts(q: str, db: AsyncSession = Depends(get_db)):
-    query = select(AnalysisLog).where(
-        or_(
-            AnalysisLog.subject.ilike(f"%{q}%"),
-            AnalysisLog.sender.ilike(f"%{q}%"),
-            AnalysisLog.body.ilike(f"%{q}%")
+async def search_alerts(q: str = "", verdict: str = "all", db: AsyncSession = Depends(get_db)):
+    filters = []
+    if q:
+        filters.append(
+            or_(
+                AnalysisLog.subject.ilike(f"%{q}%"),
+                AnalysisLog.sender.ilike(f"%{q}%"),
+                AnalysisLog.body.ilike(f"%{q}%")
+            )
         )
-    ).order_by(desc(AnalysisLog.timestamp))
+    
+    if verdict and verdict != "all":
+        verdicts = [v.strip() for v in verdict.split(",") if v.strip()]
+        if verdicts:
+            filters.append(AnalysisLog.verdict.in_(verdicts))
+    
+    query = select(AnalysisLog)
+    if filters:
+        query = query.where(*filters)
+    
+    query = query.order_by(desc(AnalysisLog.timestamp))
     
     result = await db.execute(query)
     return result.scalars().all()

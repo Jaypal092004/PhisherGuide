@@ -10,8 +10,52 @@ document.addEventListener('DOMContentLoaded', () => {
     initNavigation();
     initSidePanel();
     initSimulator();
+    initThreatHunt();
+    initManualScan();
+    initQuickScan();
+    initNetworkGraph();
     startPolling();
 });
+
+let networkInstance = null;
+
+function initQuickScan() {
+    const quickScanBtn = document.getElementById('quick-scan-btn');
+    if (quickScanBtn) {
+        quickScanBtn.addEventListener('click', async () => {
+            const input = document.getElementById('quick-scan-input').value;
+            if (!input) return;
+            
+            quickScanBtn.innerHTML = '<i class="ph-bold ph-spinner-gap" style="animation: spin 1s linear infinite;"></i>';
+            quickScanBtn.disabled = true;
+            
+            const payload = {
+                message_id: `quick-${Math.random().toString(36).substr(2, 9)}`,
+                sender: input.includes('@') ? input : 'unknown@domain.com',
+                subject: 'Quick Dashboard Scan',
+                body: input,
+                urls: input.startsWith('http') ? [input] : []
+            };
+            
+            try {
+                const response = await fetch('/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (response.ok) {
+                    triggerScanAnimation();
+                    await fetchAlerts();
+                    if (alerts.length > 0) showDetails(alerts[0]);
+                }
+            } finally {
+                quickScanBtn.innerHTML = 'SCAN';
+                quickScanBtn.disabled = false;
+                document.getElementById('quick-scan-input').value = '';
+            }
+        });
+    }
+}
 
 function initSimulator() {
     const simulateBtn = document.getElementById('simulate-btn');
@@ -143,6 +187,7 @@ function initNavigation() {
         'dashboard': { title: 'SOC Command Center', subtitle: 'Monitoring enterprise communication streams' },
         'alerts': { title: 'Active Alerts', subtitle: 'Detailed investigation of high-priority threats' },
         'threathunt': { title: 'Threat Hunting', subtitle: 'Advanced search across historical data' },
+        'manualscan': { title: 'Manual Scanner', subtitle: 'Ad-hoc analysis of suspicious payloads' },
         'network': { title: 'Network Graph', subtitle: 'Visualizing infection vectors and propagation' },
         'settings': { title: 'System Settings', subtitle: 'Configure detection sensitivity and response' }
     };
@@ -184,7 +229,7 @@ function startPolling() {
 async function fetchAlerts() {
     const statusEl = document.getElementById('connection-status');
     try {
-        const response = await fetch('/api/alerts');
+        const response = await fetch(`/api/alerts?_=${new Date().getTime()}`);
         if (response.ok) {
             if (statusEl) {
                 statusEl.textContent = 'Live';
@@ -223,7 +268,7 @@ function updateAlertLists() {
 
     // Dashboard mini-feed (last 5)
     feed.innerHTML = '';
-    alerts.slice(-5).reverse().forEach(alert => {
+    alerts.slice(0, 5).forEach(alert => {
         feed.appendChild(createAlertElement(alert));
     });
 
@@ -233,10 +278,105 @@ function updateAlertLists() {
             fullList.innerHTML = '<p style="padding: 2rem; text-align: center; color: var(--text-secondary);">No pending investigations found.</p>';
         } else {
             fullList.innerHTML = '';
-            alerts.slice().reverse().forEach(alert => {
+            alerts.forEach(alert => {
                 fullList.appendChild(createAlertElement(alert, true));
             });
         }
+    }
+}
+
+function initNetworkGraph() {
+    const refreshBtn = document.getElementById('refresh-network-btn');
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', renderNetworkGraph);
+    }
+    
+    // Initial render when the tab is opened is best, but we can do it on load
+    renderNetworkGraph();
+}
+
+async function renderNetworkGraph() {
+    const container = document.getElementById('network-container');
+    const loading = document.getElementById('network-loading');
+    
+    if (!container || !window.vis) return;
+    
+    if (loading) loading.style.display = 'flex';
+    
+    try {
+        const response = await fetch('/api/network-graph');
+        if (!response.ok) throw new Error('Network graph fetch failed');
+        
+        const data = await response.json();
+        
+        // Define styles for different node types
+        const styles = {
+            sender: { shape: 'icon', icon: { face: '"Phosphor"', code: '\ue2ee', size: 40, color: '#00f2ff' } }, // ph-user
+            domain: { shape: 'icon', icon: { face: '"Phosphor"', code: '\ue1c4', size: 50, color: '#94a3b8' } }, // ph-globe
+            url: { shape: 'icon', icon: { face: '"Phosphor"', code: '\ue270', size: 30, color: '#ff3366' } } // ph-link
+        };
+        
+        const nodes = new vis.DataSet(data.nodes.map(n => {
+            const style = styles[n.type] || styles.domain;
+            const isPhishing = n.verdict === 'phishing' || n.threat_level > 70;
+            
+            // Override color if high threat
+            if (isPhishing) {
+                style.icon.color = '#ff3366';
+            }
+            
+            return {
+                id: n.id,
+                label: n.label,
+                title: `${n.type.toUpperCase()}: ${n.id}\nThreat: ${n.threat_level.toFixed(1)}%\nEncounters: ${n.count}`,
+                ...style,
+                font: { color: '#f8fafc', size: 12, face: 'Inter' }
+            };
+        }));
+        
+        const edges = new vis.DataSet(data.edges.map(e => {
+            const isHighThreat = e.score > 70;
+            return {
+                from: e.from,
+                to: e.to,
+                color: { color: isHighThreat ? 'rgba(255, 51, 102, 0.5)' : 'rgba(0, 242, 255, 0.3)' },
+                width: isHighThreat ? 2 : 1,
+                smooth: { type: 'continuous' }
+            };
+        }));
+        
+        const networkData = { nodes, edges };
+        const options = {
+            physics: {
+                forceAtlas2Based: {
+                    gravitationalConstant: -50,
+                    centralGravity: 0.01,
+                    springLength: 100,
+                    springConstant: 0.08
+                },
+                maxVelocity: 50,
+                solver: 'forceAtlas2Based',
+                timestep: 0.35,
+                stabilization: { iterations: 150 }
+            },
+            interaction: {
+                hover: true,
+                tooltipDelay: 200,
+                zoomView: true,
+                dragView: true
+            }
+        };
+        
+        if (networkInstance) {
+            networkInstance.setData(networkData);
+        } else {
+            networkInstance = new vis.Network(container, networkData, options);
+        }
+        
+    } catch (err) {
+        console.error('Failed to render network graph:', err);
+    } finally {
+        if (loading) loading.style.display = 'none';
     }
 }
 
@@ -327,11 +467,24 @@ function showDetails(alert) {
         </div>
 
         <div style="margin-top: 3rem;">
-            <button class="status-badge" style="width: 100%; background: var(--danger); color: white; border: none; padding: 1rem; cursor: pointer; justify-content: center;">
+            <button id="quarantine-btn" class="status-badge" style="width: 100%; background: var(--danger); color: white; border: none; padding: 1rem; cursor: pointer; justify-content: center;">
                 QUARANTINE MESSAGE
             </button>
         </div>
     `;
+
+    const qBtn = document.getElementById('quarantine-btn');
+    if (qBtn) {
+        qBtn.addEventListener('click', () => {
+            qBtn.innerHTML = '<i class="ph-bold ph-spinner-gap" style="animation: spin 1s linear infinite; margin-right: 8px;"></i> QUARANTINING...';
+            qBtn.disabled = true;
+            setTimeout(() => {
+                qBtn.innerHTML = '<i class="ph-bold ph-shield-check" style="margin-right: 8px;"></i> MESSAGE ISOLATED';
+                qBtn.style.background = 'var(--success)';
+                qBtn.style.color = '#000';
+            }, 1000);
+        });
+    }
 }
 
 function triggerScanAnimation() {
@@ -361,7 +514,7 @@ function animateValue(id, value) {
 
 function updateChart() {
     // 1. Update Line Chart (Threat Trend)
-    const recentScores = alerts.slice(-30).map(a => a.threat_score);
+    const recentScores = alerts.slice(0, 30).reverse().map(a => a.threat_score);
     const padded = [...Array(Math.max(0, 30 - recentScores.length)).fill(0), ...recentScores];
     
     threatChart.data.datasets[0].data = padded;
@@ -369,7 +522,7 @@ function updateChart() {
 
     // 2. Update Contribution Chart (Latest Alert breakdown)
     if (alerts.length > 0) {
-        const latest = alerts[alerts.length - 1];
+        const latest = alerts[0];
         const scores = latest.model_scores || {};
         
         contributionChart.data.datasets[0].data = [
@@ -402,7 +555,7 @@ function generateMockData() {
     ];
 
     for (let i = 0; i < 10; i++) {
-        alerts.push({
+        alerts.unshift({
             subject: mockSubjects[Math.floor(Math.random() * mockSubjects.length)],
             sender: mockSenders[Math.floor(Math.random() * mockSenders.length)],
             threat_score: 20 + Math.random() * 75,
@@ -464,11 +617,248 @@ async function simulateThreat() {
             await fetchAlerts();
             // Show detail panel for the new alert
             if (alerts.length > 0) {
-                showDetails(alerts[alerts.length - 1]);
+                showDetails(alerts[0]);
             }
         }
     } catch (err) {
         console.error('Simulation failed:', err);
+    } finally {
+        setTimeout(() => {
+            btn.innerHTML = originalText;
+            btn.disabled = false;
+        }, 1000);
+    }
+}
+
+function initThreatHunt() {
+    const huntBtn = document.getElementById('hunt-btn');
+    const huntQuery = document.getElementById('hunt-query');
+    
+    if (huntBtn) {
+        huntBtn.addEventListener('click', performHunt);
+    }
+    
+    if (huntQuery) {
+        huntQuery.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') performHunt();
+        });
+    }
+}
+
+async function performHunt() {
+    const query = document.getElementById('hunt-query').value;
+    const checkedBoxes = document.querySelectorAll('.verdict-check:checked');
+    const verdicts = Array.from(checkedBoxes).map(cb => cb.value).join(',');
+    
+    const resultsContainer = document.getElementById('hunt-results');
+    const huntBtn = document.getElementById('hunt-btn');
+    
+    const originalText = huntBtn.textContent;
+    huntBtn.innerHTML = '<i class="ph-bold ph-spinner-gap" style="animation: spin 1s linear infinite;"></i>';
+    huntBtn.disabled = true;
+
+    try {
+        let url = `/api/search?`;
+        const params = [];
+        if (query) params.push(`q=${encodeURIComponent(query)}`);
+        if (verdicts) params.push(`verdict=${verdicts}`);
+        url += params.join('&');
+
+        const response = await fetch(url);
+        if (response.ok) {
+            const data = await response.json();
+            renderHuntResults(data);
+        } else {
+            resultsContainer.innerHTML = `<p style="color: var(--danger); text-align: center; padding: 2rem;">Search failed: ${response.statusText}</p>`;
+        }
+    } catch (err) {
+        console.error('Hunt failed:', err);
+        resultsContainer.innerHTML = `<p style="color: var(--danger); text-align: center; padding: 2rem;">Error connecting to search engine.</p>`;
+    } finally {
+        huntBtn.textContent = originalText;
+        huntBtn.disabled = false;
+    }
+}
+
+function renderHuntResults(results) {
+    const container = document.getElementById('hunt-results');
+    if (!container) return;
+    
+    if (results.length === 0) {
+        container.innerHTML = '<p style="color: var(--text-secondary); text-align: center; padding: 2rem;">No matching messages found.</p>';
+        return;
+    }
+    
+    container.innerHTML = '';
+    results.forEach(result => {
+        container.appendChild(createAlertElement(result, true));
+    });
+}
+
+function initManualScan() {
+    const scanBtn = document.getElementById('manual-scan-btn');
+    const clearBtn = document.getElementById('manual-scan-clear');
+    
+    // Mode toggles
+    const formBtn = document.getElementById('mode-form-btn');
+    const jsonBtn = document.getElementById('mode-json-btn');
+    const formView = document.getElementById('manual-scan-form');
+    const jsonView = document.getElementById('manual-scan-json');
+    let currentMode = 'form';
+    
+    if (formBtn && jsonBtn) {
+        formBtn.addEventListener('click', () => {
+            currentMode = 'form';
+            formBtn.classList.add('active');
+            formBtn.style.color = 'var(--accent-primary)';
+            jsonBtn.classList.remove('active');
+            jsonBtn.style.color = 'var(--text-secondary)';
+            formView.style.display = 'block';
+            jsonView.style.display = 'none';
+        });
+        
+        jsonBtn.addEventListener('click', () => {
+            currentMode = 'json';
+            jsonBtn.classList.add('active');
+            jsonBtn.style.color = 'var(--accent-primary)';
+            formBtn.classList.remove('active');
+            formBtn.style.color = 'var(--text-secondary)';
+            jsonView.style.display = 'block';
+            formView.style.display = 'none';
+        });
+    }
+
+    // File Drag and Drop
+    const dropzone = document.getElementById('file-dropzone');
+    const fileInput = document.getElementById('file-upload-input');
+    const rawJsonInput = document.getElementById('scan-raw-json');
+
+    if (dropzone && fileInput) {
+        dropzone.addEventListener('click', () => fileInput.click());
+        
+        dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropzone.style.borderColor = 'var(--accent-primary)';
+            dropzone.style.background = 'rgba(0, 242, 255, 0.05)';
+        });
+        
+        dropzone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dropzone.style.borderColor = 'var(--border-color)';
+            dropzone.style.background = 'rgba(255,255,255,0.02)';
+        });
+        
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.style.borderColor = 'var(--border-color)';
+            dropzone.style.background = 'rgba(255,255,255,0.02)';
+            
+            if (e.dataTransfer.files.length) {
+                handleFileUpload(e.dataTransfer.files[0]);
+            }
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                handleFileUpload(e.target.files[0]);
+            }
+        });
+    }
+
+    function handleFileUpload(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const parsed = JSON.parse(e.target.result);
+                rawJsonInput.value = JSON.stringify(parsed, null, 2);
+            } catch (err) {
+                rawJsonInput.value = e.target.result;
+            }
+        };
+        reader.readAsText(file);
+    }
+    
+    if (scanBtn) {
+        scanBtn.addEventListener('click', () => performManualScan(currentMode));
+    }
+    
+    if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+            document.getElementById('scan-sender').value = '';
+            document.getElementById('scan-recipient').value = '';
+            document.getElementById('scan-subject').value = '';
+            document.getElementById('scan-body').value = '';
+            document.getElementById('scan-urls').value = '';
+            if (rawJsonInput) rawJsonInput.value = '';
+        });
+    }
+}
+
+async function performManualScan(currentMode) {
+    const btn = document.getElementById('manual-scan-btn');
+    const originalText = btn.innerHTML;
+    let payload = {};
+    
+    if (currentMode === 'form') {
+        const sender = document.getElementById('scan-sender').value || "manual@unknown.com";
+        const recipient = document.getElementById('scan-recipient').value || "user@enterprise.com";
+        const subject = document.getElementById('scan-subject').value || "No Subject";
+        const body = document.getElementById('scan-body').value || "";
+        const urlsInput = document.getElementById('scan-urls').value;
+        const urls = urlsInput ? urlsInput.split(',').map(u => u.trim()).filter(u => u) : [];
+
+        payload = {
+            message_id: `manual-${Math.random().toString(36).substr(2, 9)}`,
+            sender: sender,
+            recipient: recipient,
+            subject: subject,
+            body: body,
+            urls: urls
+        };
+    } else {
+        const rawJson = document.getElementById('scan-raw-json').value;
+        try {
+            payload = JSON.parse(rawJson);
+            if (!payload.message_id) {
+                payload.message_id = `manual-${Math.random().toString(36).substr(2, 9)}`;
+            }
+        } catch (err) {
+            alert('Invalid JSON format. Please check your payload syntax.');
+            return;
+        }
+    }
+
+    btn.innerHTML = '<i class="ph-bold ph-spinner-gap" style="animation: spin 1s linear infinite; margin-right: 0.5rem;"></i>ANALYZING...';
+    btn.disabled = true;
+
+    try {
+        const response = await fetch('/analyze', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        
+        if (response.ok) {
+            triggerScanAnimation();
+            const result = await response.json();
+            
+            const alertFormat = {
+                ...payload,
+                threat_score: result.threat_score,
+                verdict: result.verdict,
+                reason: result.reason,
+                model_scores: result.model_scores,
+                timestamp: new Date().toISOString()
+            };
+            
+            showDetails(alertFormat);
+            await fetchAlerts();
+        } else {
+            alert('Analysis failed. Please check the payload format and server logs.');
+        }
+    } catch (err) {
+        console.error('Manual scan failed:', err);
+        alert('Error connecting to analysis engine.');
     } finally {
         setTimeout(() => {
             btn.innerHTML = originalText;

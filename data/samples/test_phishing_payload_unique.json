@@ -1,0 +1,8 @@
+{
+  "message_id": "test-phish-unique-999",
+  "sender": "attacker@suspicious-domain.com",
+  "recipient": "victim@target.com",
+  "subject": "Security Alert: New Login detected",
+  "body": "A new login was detected from a new device. If this wasn't you, please click here to secure your account: http://suspicious-domain.com/secure",
+  "urls": ["http://suspicious-domain.com/secure"]
+}

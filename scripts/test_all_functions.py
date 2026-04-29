@@ -42,8 +42,9 @@ test("GET /dashboard/app.js", lambda: requests.get(f"{BASE}/dashboard/app.js").s
 # --- POST /analyze ---
 print("\n--- Analysis Pipeline ---")
 
+import time
 payload = {
-    "message_id": "test-full-001",
+    "message_id": f"test-full-{int(time.time())}",
     "sender": "phish@evil-bank.com",
     "recipient": "victim@company.com",
     "subject": "Urgent: Verify your bank account",
@@ -69,7 +70,7 @@ test("POST /analyze (full pipeline)", test_analyze)
 
 # Test with no URLs
 payload_no_urls = {
-    "message_id": "test-full-002",
+    "message_id": f"test-full-clean-{int(time.time())}",
     "sender": "friend@legit.com",
     "recipient": "user@company.com",
     "subject": "Lunch tomorrow?",
